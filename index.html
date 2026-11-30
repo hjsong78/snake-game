@@ -46,7 +46,18 @@ button:focus-visible{outline:3px solid #ffe08a;outline-offset:3px}
 .save input:focus-visible{outline:3px solid #ffe08a;outline-offset:2px}
 .save[hidden]{display:none}
 .msg{font-size:14px;min-height:1.4em}
-.board{width:min(560px,100%);margin-top:24px;background:light-dark(#fff,#2a1f18);border-radius:22px;padding:18px 20px;box-shadow:0 10px 30px -18px rgba(80,40,0,.5)}
+.modal{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:16px;background:rgba(25,12,0,.6)}
+.modal[hidden]{display:none}
+.btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.mine{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;align-items:center;background:#2b6a3a;color:#fff;border-radius:16px;padding:14px 18px;margin:4px 0 14px}
+.mine[hidden]{display:none}
+.mine .big{grid-row:span 2;font:400 clamp(36px,9vw,48px)/1 "Jua",sans-serif;color:#ffe08a}
+.mine .big small{font-size:18px;margin-left:2px}
+.mine .t{font-size:14px;opacity:.85}
+.mine .v{font:400 20px/1.2 "Jua",sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board li.gap{background:none!important;justify-content:center;display:block;text-align:center;color:var(--muted);padding:2px}
+.board .foot{display:flex;justify-content:center;margin-top:14px}
+.board{width:min(520px,100%);max-height:calc(100vh - 32px);overflow-y:auto;background:light-dark(#fff,#2a1f18);border-radius:22px;padding:18px 20px;box-shadow:0 10px 30px -18px rgba(80,40,0,.5)}
 .board-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
 .board h2{font:400 26px/1.1 "Jua",sans-serif;margin:0}
 .board .alt{background:#3a2412;box-shadow:0 4px 0 #1d1208;font-size:15px;padding:0 16px}
@@ -96,21 +107,27 @@ button:focus-visible{outline:3px solid #ffe08a;outline-offset:3px}
       <button class="down" data-d="down" aria-label="아래">▼</button>
     </div>
     <div class="side">
-      <button class="alt" id="pauseBtn">일시정지</button>
-      <div class="help">방향키·WASD로 조작<br>스페이스: 일시정지<br>화면을 밀어도 돼요</div>
+      <div class="btns">
+        <button class="alt" id="rankBtn">랭킹</button>
+        <button class="alt" id="pauseBtn">일시정지</button>
+      </div>
+      <div class="help">방향키·WASD로 조작<br>스페이스: 일시정지 · R: 랭킹<br>화면을 밀어도 돼요</div>
     </div>
   </div>
 </div>
 <p class="legend">벽은 반대편으로 이어져 있어요. 5초마다 조금씩 빨라집니다.</p>
 
-<section class="board" aria-labelledby="boardTitle">
-  <div class="board-head">
-    <h2 id="boardTitle">순위표 TOP 10</h2>
-    <button class="alt" id="refreshBtn">새로고침</button>
-  </div>
-  <ol id="boardList"><li><p class="empty">불러오는 중…</p></li></ol>
-  <p class="msg" id="myRank" style="text-align:center;margin:10px 0 0"></p>
-</section>
+<div class="modal" id="rankModal" hidden>
+  <section class="board" role="dialog" aria-modal="true" aria-labelledby="boardTitle">
+    <div class="board-head">
+      <h2 id="boardTitle">랭킹 TOP 10</h2>
+      <button class="alt" id="refreshBtn">새로고침</button>
+    </div>
+    <div class="mine" id="mine" hidden></div>
+    <ol id="boardList"><li><p class="empty">불러오는 중…</p></li></ol>
+    <div class="foot"><button id="closeRank">닫기</button></div>
+  </section>
+</div>
 
 <script>
 /* ===== Firebase 설정 =====
@@ -301,6 +318,11 @@ function draw() {
 const KEYMAP = {ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'left',d:'right',W:'up',S:'down',A:'left',D:'right'};
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return; // 닉네임 입력 중에는 게임 키 무시
+  if (!rankModal.hidden) {                   // 랭킹 창이 열려 있을 때
+    if (e.key === 'Escape' || e.key === 'r' || e.key === 'R') { e.preventDefault(); closeRanking(); }
+    return;
+  }
+  if (e.key === 'r' || e.key === 'R') { e.preventDefault(); openRanking(); return; }
   if (KEYMAP[e.key]) { e.preventDefault(); turn(KEYMAP[e.key]); }
   else if (e.key === ' ') { e.preventDefault(); if (running) togglePause(); else start(); }
   else if (e.key === 'Enter' && !running) { e.preventDefault(); start(); }
@@ -322,8 +344,9 @@ cv.addEventListener('pointerup', e => {
 const cfg = (typeof firebaseConfig !== 'undefined' && firebaseConfig) || {};
 const DB = cfg.apiKey && cfg.projectId
   ? `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/(default)/documents` : null;
-const boardList = $('boardList'), myRank = $('myRank');
-let myId = null;
+const boardList = $('boardList'), mine = $('mine'), rankModal = $('rankModal');
+let myLast = null; // 마지막으로 등록한 내 기록 {id, name, score}
+try { myLast = JSON.parse(localStorage.getItem('snake-mine')) || null; } catch (e) {}
 try { nameIn.value = localStorage.getItem('snake-name') || ''; } catch (e) {}
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -337,6 +360,7 @@ async function api(path, body) {
 }
 
 async function loadBoard() {
+  mine.hidden = true;
   if (!DB) {
     boardList.innerHTML = '<li><p class="empty">Firebase 설정을 넣으면 모두의 순위가 여기에 표시돼요.</p></li>';
     return;
@@ -353,11 +377,26 @@ async function loadBoard() {
         score: +f.score.integerValue, len: +(f.length?.integerValue || 0),
         date: f.createdAt?.timestampValue ? new Date(f.createdAt.timestampValue) : null};
     });
-    boardList.innerHTML = docs.length ? docs.map((d, i) =>
-      `<li class="${d.id === myId ? 'me' : ''}"><span class="rk">${i + 1}</span>` +
+    const row = (d, rk) =>
+      `<li class="${myLast && d.id === myLast.id ? 'me' : ''}"><span class="rk">${rk}</span>` +
       `<span class="nm">${esc(d.name)}<small>${d.date ? (d.date.getMonth() + 1) + '/' + d.date.getDate() : ''}</small></span>` +
-      `<span class="sc">${d.score}</span></li>`).join('')
+      `<span class="sc">${d.score}</span></li>`;
+    let html = docs.length ? docs.map((d, i) => row(d, i + 1)).join('')
       : '<li><p class="empty">아직 기록이 없어요. 첫 번째 주인공이 되어 보세요!</p></li>';
+
+    // 내 기록: 순위 계산 후 카드로 표시, TOP 10 밖이면 목록 아래에 덧붙임
+    if (myLast) {
+      const rank = await rankOf(myLast.score).catch(() => null);
+      if (rank) {
+        mine.innerHTML = `<span class="big">${rank}<small>위</small></span>` +
+          `<span class="t">내 랭킹 · 마지막 등록 기록</span>` +
+          `<span class="v">${esc(myLast.name)} · ${myLast.score}점</span>`;
+        mine.hidden = false;
+        if (!docs.some(d => d.id === myLast.id))
+          html += '<li class="gap">⋯</li>' + row({id: myLast.id, name: myLast.name, score: myLast.score, date: myLast.date ? new Date(myLast.date) : null}, rank);
+      }
+    }
+    boardList.innerHTML = html;
   } catch (e) {
     boardList.innerHTML = '<li><p class="empty">순위를 불러오지 못했어요. 잠시 후 새로고침해 주세요.</p></li>';
   }
@@ -388,22 +427,33 @@ saveForm.addEventListener('submit', async e => {
       createdAt: {timestampValue: new Date().toISOString()}
     }}).catch(() => null);
     if (!doc) throw new Error('save');
-    myId = doc.name.split('/').pop();
+    myLast = {id: doc.name.split('/').pop(), name, score, date: new Date().toISOString()};
+    try { localStorage.setItem('snake-mine', JSON.stringify(myLast)); } catch (err) {}
     saveForm.hidden = true;
-    const rank = await rankOf(score).catch(() => null);
-    saveMsg.textContent = rank ? `등록 완료! 전체 ${rank}위예요.` : '등록 완료!';
-    myRank.textContent = rank ? `${name} 님의 이번 기록: ${score}점 · ${rank}위` : '';
-    loadBoard();
-    startBtn.focus();
+    saveMsg.textContent = '등록 완료!';
+    openRanking();
   } catch (err) {
     saveBtn.disabled = false;
     saveMsg.textContent = '저장하지 못했어요. 다시 시도해 주세요.';
   }
 });
+function openRanking() {
+  if (running && !paused) togglePause(); // 게임 중이면 일시정지
+  rankModal.hidden = false;
+  boardList.innerHTML = '<li><p class="empty">불러오는 중…</p></li>';
+  loadBoard();
+  $('closeRank').focus();
+}
+function closeRanking() {
+  rankModal.hidden = true;
+  startBtn.focus();
+}
 $('refreshBtn').addEventListener('click', loadBoard);
+$('rankBtn').addEventListener('click', openRanking);
+$('closeRank').addEventListener('click', closeRanking);
+rankModal.addEventListener('click', e => { if (e.target === rankModal) closeRanking(); });
 
 reset();
-loadBoard();
 requestAnimationFrame(loop);
 }
 </script>
