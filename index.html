@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>뱀 게임</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 장난스럽고 따뜻한 아케이드
+   IDEA: 손에 쥐는 휴대용 게임기 — 초록 정원 화면이 박힌 둥근 하우징
+   PICTURE: 게임 보드 자체 (사과, 눈 달린 뱀)
+   COLOUR and TYPE: 숲 초록 화면, 귤색 하우징, 토마토 빨강 사과 / Jua + Gowun Dodum
+   LAYOUT: 상단 점수판, 가운데 큰 화면, 아래 방향 패드 */
+:root{color-scheme:light dark;--bg:light-dark(#fff4e2,#1b1410);--ink:light-dark(#2a1a0e,#fbead2);--shell:light-dark(#f59b2b,#c46f12);--shell-dk:light-dark(#c9700f,#8a4c09);--screen:#1f4d2b;--screen2:#245a32;--accent:#e8412c;--muted:light-dark(#7a5a3e,#c9a988)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Gowun Dodum",system-ui,sans-serif;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:clamp(16px,3vw,40px) 12px}
+h1{font:400 clamp(32px,6vw,44px)/1.05 "Jua",sans-serif;margin:0 0 6px;text-wrap:balance}
+.sub{margin:0 0 18px;color:var(--muted);text-align:center}
+.console{width:min(560px,100%);background:linear-gradient(160deg,var(--shell),var(--shell-dk));border-radius:28px 28px 64px 28px;padding:18px 18px 26px;box-shadow:0 18px 40px -18px rgba(80,40,0,.55),inset 0 3px 0 rgba(255,255,255,.35),inset 0 -6px 0 rgba(0,0,0,.15)}
+.hud{display:flex;justify-content:space-between;gap:8px;margin-bottom:12px;font-family:"Jua",sans-serif;color:#2a1a0e}
+.hud div{background:rgba(255,255,255,.55);border-radius:14px;padding:6px 12px;flex:1;text-align:center;line-height:1.2}
+.hud small{display:block;font:13px "Gowun Dodum",sans-serif;opacity:.75}
+.hud b{font-size:24px;font-weight:400}
+.screen{position:relative;aspect-ratio:1;background:#0f2a17;border-radius:14px;padding:8px;box-shadow:inset 0 4px 10px rgba(0,0,0,.6)}
+canvas{display:block;width:100%;height:100%;border-radius:8px;touch-action:none}
+.overlay{position:absolute;inset:8px;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(10,30,15,.72);color:#fff;text-align:center;padding:16px}
+.overlay[hidden]{display:none}
+.overlay h2{font:400 clamp(28px,6vw,40px)/1.05 "Jua",sans-serif;margin:0}
+.overlay p{margin:0;opacity:.9}
+button{font:400 18px "Jua",sans-serif;border:0;cursor:pointer;border-radius:999px;min-height:44px;padding:0 24px;background:var(--accent);color:#fff;box-shadow:0 4px 0 #a52a1a}
+button:active{transform:translateY(2px);box-shadow:0 2px 0 #a52a1a}
+button:focus-visible{outline:3px solid #ffe08a;outline-offset:3px}
+.controls{display:flex;justify-content:space-between;align-items:center;margin-top:20px;gap:16px}
+.pad{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,52px);gap:2px}
+.pad button{padding:0;border-radius:12px;background:#3a2412;box-shadow:0 4px 0 #1d1208;font-size:20px;min-height:0}
+.pad .up{grid-area:1/2}.pad .left{grid-area:2/1}.pad .right{grid-area:2/3}.pad .down{grid-area:3/2}
+.pad .mid{grid-area:2/2;background:#3a2412;border-radius:6px}
+.side{display:flex;flex-direction:column;gap:10px;align-items:flex-end}
+.side button.alt{background:#3a2412;box-shadow:0 4px 0 #1d1208}
+.help{color:#2a1a0e;font-size:14px;text-align:right;max-width:200px;line-height:1.4}
+.legend{margin-top:16px;color:var(--muted);font-size:14px;text-align:center;max-width:560px}
+@media(max-width:420px){.pad{grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,46px)}.help{display:none}}
+</style>
+</head>
+<body>
+<h1>뱀 게임</h1>
+<p class="sub">먹이를 먹을수록 길어지고, 시간이 갈수록 빨라져요.</p>
+
+<div class="console">
+  <div class="hud">
+    <div><small>점수</small><b id="score">0</b></div>
+    <div><small>길이</small><b id="len">3</b></div>
+    <div><small>속도</small><b id="spd">1.0×</b></div>
+    <div><small>최고</small><b id="best">0</b></div>
+  </div>
+  <div class="screen">
+    <canvas id="c" aria-label="뱀 게임 화면"></canvas>
+    <div class="overlay" id="ov">
+      <h2 id="ovTitle">준비됐나요?</h2>
+      <p id="ovText">방향키로 뱀을 움직여 사과를 먹으세요.<br>머리가 몸에 닿으면 끝나요.</p>
+      <button id="startBtn">시작하기</button>
+    </div>
+  </div>
+  <div class="controls">
+    <div class="pad" aria-label="방향 버튼">
+      <button class="up" data-d="up" aria-label="위">▲</button>
+      <button class="left" data-d="left" aria-label="왼쪽">◀</button>
+      <span class="mid"></span>
+      <button class="right" data-d="right" aria-label="오른쪽">▶</button>
+      <button class="down" data-d="down" aria-label="아래">▼</button>
+    </div>
+    <div class="side">
+      <button class="alt" id="pauseBtn">일시정지</button>
+      <div class="help">방향키·WASD로 조작<br>스페이스: 일시정지<br>화면을 밀어도 돼요</div>
+    </div>
+  </div>
+</div>
+<p class="legend">벽은 반대편으로 이어져 있어요. 5초마다 조금씩 빨라집니다.</p>
+
+<script>
+{
+const N = 20;                       // 격자 칸 수
+const START_MS = 170, MIN_MS = 55;  // 한 칸 이동 간격(작을수록 빠름)
+const SPEEDUP_EVERY = 5000, SPEEDUP_MS = 8;
+
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const ov = $('ov'), ovTitle = $('ovTitle'), ovText = $('ovText'), startBtn = $('startBtn'), pauseBtn = $('pauseBtn');
+const DIRS = {up:[0,-1], down:[0,1], left:[-1,0], right:[1,0]};
+
+let snake, dir, queue, food, score, stepMs, running = false, paused = false, over = false;
+let lastStep = 0, elapsed = 0, lastTime = 0, grow = 0, eatPulse = 0;
+let best = 0;
+try { best = +localStorage.getItem('snake-best') || 0; } catch (e) {}
+$('best').textContent = best;
+
+let px = 0;
+function resize() {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  px = cv.width / N;
+  draw();
+}
+const ro = new ResizeObserver(resize); ro.observe(cv);
+
+function reset() {
+  snake = [{x:7,y:10},{x:6,y:10},{x:5,y:10}];
+  dir = 'right'; queue = []; score = 0; grow = 0;
+  stepMs = START_MS; elapsed = 0; over = false; paused = false;
+  placeFood(); updateHud();
+}
+
+function placeFood() {
+  const free = [];
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++)
+    if (!snake.some(s => s.x === x && s.y === y)) free.push({x, y});
+  food = free[Math.floor(Math.random() * free.length)];
+}
+
+function turn(d) {
+  if (!running || paused) return;
+  const last = queue.length ? queue[queue.length - 1] : dir;
+  const [ax, ay] = DIRS[last], [bx, by] = DIRS[d];
+  if (d === last || (ax + bx === 0 && ay + by === 0)) return; // 같은 방향·정반대 무시
+  if (queue.length < 3) queue.push(d);
+}
+
+function step() {
+  if (queue.length) dir = queue.shift();
+  const [dx, dy] = DIRS[dir];
+  const head = {x:(snake[0].x + dx + N) % N, y:(snake[0].y + dy + N) % N};
+
+  // 꼬리가 이번에 빠지는 경우 그 칸은 안전
+  const body = grow > 0 ? snake : snake.slice(0, -1);
+  if (body.some(s => s.x === head.x && s.y === head.y)) return gameOver();
+
+  snake.unshift(head);
+  if (head.x === food.x && head.y === food.y) {
+    score += 10; grow += 2; eatPulse = 1; placeFood();
+  }
+  if (grow > 0) grow--; else snake.pop();
+  updateHud();
+}
+
+function updateHud() {
+  $('score').textContent = score;
+  $('len').textContent = snake.length;
+  $('spd').textContent = (START_MS / stepMs).toFixed(1) + '×';
+}
+
+function gameOver() {
+  running = false; over = true;
+  if (score > best) { best = score; try { localStorage.setItem('snake-best', best); } catch (e) {} }
+  $('best').textContent = best;
+  ovTitle.textContent = '게임 오버';
+  ovText.innerHTML = '점수 <b>' + score + '</b> · 길이 ' + snake.length;
+  startBtn.textContent = '다시 하기';
+  ov.hidden = false; startBtn.focus();
+  draw();
+}
+
+function start() {
+  reset(); running = true; ov.hidden = true;
+  lastTime = lastStep = performance.now();
+  pauseBtn.textContent = '일시정지';
+}
+
+function togglePause() {
+  if (!running) return;
+  paused = !paused;
+  pauseBtn.textContent = paused ? '계속하기' : '일시정지';
+  if (paused) {
+    ovTitle.textContent = '잠시 멈춤'; ovText.textContent = '스페이스나 버튼을 눌러 계속하세요.';
+    startBtn.textContent = '계속하기'; ov.hidden = false;
+  } else { ov.hidden = true; lastTime = lastStep = performance.now(); }
+}
+
+function loop(t) {
+  if (running && !paused) {
+    const dt = t - lastTime; lastTime = t;
+    elapsed += dt;
+    if (elapsed >= SPEEDUP_EVERY) { elapsed -= SPEEDUP_EVERY; stepMs = Math.max(MIN_MS, stepMs - SPEEDUP_MS); updateHud(); }
+    while (running && t - lastStep >= stepMs) { lastStep += stepMs; step(); }
+    eatPulse = Math.max(0, eatPulse - dt / 250);
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 그리기 ---------- */
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+
+function draw() {
+  if (!px || !snake) return;
+  // 잔디 체크무늬
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) {
+    ctx.fillStyle = (x + y) % 2 ? '#245a32' : '#2b6a3a';
+    ctx.fillRect(x * px, y * px, px + 1, px + 1);
+  }
+  // 사과
+  const fx = (food.x + .5) * px, fy = (food.y + .55) * px, fr = px * .38;
+  ctx.fillStyle = 'rgba(0,0,0,.25)';
+  ctx.beginPath(); ctx.ellipse(fx, fy + fr * .9, fr * .8, fr * .25, 0, 0, 7); ctx.fill();
+  const g = ctx.createRadialGradient(fx - fr * .35, fy - fr * .35, fr * .1, fx, fy, fr);
+  g.addColorStop(0, '#ff8a6b'); g.addColorStop(1, '#d42d1b');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(fx, fy, fr, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#5a3412'; ctx.lineWidth = px * .07;
+  ctx.beginPath(); ctx.moveTo(fx, fy - fr * .8); ctx.lineTo(fx + fr * .1, fy - fr * 1.25); ctx.stroke();
+  ctx.fillStyle = '#7ad04a';
+  ctx.beginPath(); ctx.ellipse(fx + fr * .4, fy - fr * 1.05, fr * .35, fr * .16, -.5, 0, 7); ctx.fill();
+
+  // 뱀 몸통 (꼬리 → 머리 순으로)
+  const L = snake.length;
+  for (let i = L - 1; i >= 0; i--) {
+    const s = snake[i], k = i / Math.max(1, L - 1);
+    const pad = px * (0.08 + k * 0.1);
+    const light = 52 - k * 14;
+    ctx.fillStyle = `hsl(${88 - k * 20} 70% ${light}%)`;
+    rr(s.x * px + pad, s.y * px + pad, px - pad * 2, px - pad * 2, px * .35); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.18)';
+    rr(s.x * px + pad * 1.6, s.y * px + pad * 1.4, (px - pad * 3.2) * .6, px * .14, px * .07); ctx.fill();
+  }
+  // 머리 눈과 혀
+  const h = snake[0], [dx, dy] = DIRS[queue[0] && running ? dir : dir];
+  const cx = (h.x + .5) * px, cy = (h.y + .5) * px;
+  const sc = 1 + eatPulse * .15;
+  const ex = -dy, ey = dx; // 진행 방향에 수직
+  for (const side of [-1, 1]) {
+    const x = cx + dx * px * .15 + ex * side * px * .2, y = cy + dy * px * .15 + ey * side * px * .2;
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, px * .13 * sc, 0, 7); ctx.fill();
+    ctx.fillStyle = over ? '#000' : '#111';
+    if (over) { ctx.strokeStyle = '#111'; ctx.lineWidth = px * .05; ctx.beginPath();
+      ctx.moveTo(x - px*.07, y - px*.07); ctx.lineTo(x + px*.07, y + px*.07);
+      ctx.moveTo(x + px*.07, y - px*.07); ctx.lineTo(x - px*.07, y + px*.07); ctx.stroke(); }
+    else { ctx.beginPath(); ctx.arc(x + dx * px * .04, y + dy * px * .04, px * .065, 0, 7); ctx.fill(); }
+  }
+  if (running && !paused && Math.floor(performance.now() / 300) % 3 === 0) {
+    ctx.strokeStyle = '#e8412c'; ctx.lineWidth = px * .06; ctx.beginPath();
+    const tx = cx + dx * px * .45, ty = cy + dy * px * .45;
+    ctx.moveTo(tx, ty); ctx.lineTo(tx + dx * px * .2, ty + dy * px * .2); ctx.stroke();
+  }
+}
+
+/* ---------- 입력 ---------- */
+const KEYMAP = {ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'left',d:'right',W:'up',S:'down',A:'left',D:'right'};
+addEventListener('keydown', e => {
+  if (KEYMAP[e.key]) { e.preventDefault(); turn(KEYMAP[e.key]); }
+  else if (e.key === ' ') { e.preventDefault(); if (running) togglePause(); else start(); }
+  else if (e.key === 'Enter' && !running) { e.preventDefault(); start(); }
+});
+startBtn.addEventListener('click', () => { if (paused) togglePause(); else start(); });
+pauseBtn.addEventListener('click', togglePause);
+document.querySelectorAll('.pad button').forEach(b =>
+  b.addEventListener('pointerdown', e => { e.preventDefault(); turn(b.dataset.d); }));
+
+let sx = 0, sy = 0;
+cv.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; });
+cv.addEventListener('pointerup', e => {
+  const ddx = e.clientX - sx, ddy = e.clientY - sy;
+  if (Math.max(Math.abs(ddx), Math.abs(ddy)) < 20) return;
+  turn(Math.abs(ddx) > Math.abs(ddy) ? (ddx > 0 ? 'right' : 'left') : (ddy > 0 ? 'down' : 'up'));
+});
+
+reset();
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
