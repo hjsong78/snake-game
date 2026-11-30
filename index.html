@@ -41,6 +41,25 @@ button:focus-visible{outline:3px solid #ffe08a;outline-offset:3px}
 .side button.alt{background:#3a2412;box-shadow:0 4px 0 #1d1208}
 .help{color:#2a1a0e;font-size:14px;text-align:right;max-width:200px;line-height:1.4}
 .legend{margin-top:16px;color:var(--muted);font-size:14px;text-align:center;max-width:560px}
+.save{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:100%;max-width:320px}
+.save input{flex:1 1 140px;font:16px "Gowun Dodum",sans-serif;min-height:44px;border-radius:999px;border:2px solid #7ad04a;padding:0 16px;background:#fff;color:#2a1a0e}
+.save input:focus-visible{outline:3px solid #ffe08a;outline-offset:2px}
+.save[hidden]{display:none}
+.msg{font-size:14px;min-height:1.4em}
+.board{width:min(560px,100%);margin-top:24px;background:light-dark(#fff,#2a1f18);border-radius:22px;padding:18px 20px;box-shadow:0 10px 30px -18px rgba(80,40,0,.5)}
+.board-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.board h2{font:400 26px/1.1 "Jua",sans-serif;margin:0}
+.board .alt{background:#3a2412;box-shadow:0 4px 0 #1d1208;font-size:15px;padding:0 16px}
+.board ol{list-style:none;margin:0;padding:0}
+.board li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 10px;border-radius:12px}
+.board li:nth-child(odd){background:light-dark(#fff4e2,#33261d)}
+.board li.me{background:#ffe08a;color:#2a1a0e;font-weight:700}
+.board .rk{font:400 20px "Jua",sans-serif;text-align:center}
+.board li:nth-child(1) .rk{color:#d99a00}.board li:nth-child(2) .rk{color:#8a96a3}.board li:nth-child(3) .rk{color:#b8693a}
+.board .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board .nm small{color:var(--muted);font-weight:400;margin-left:6px}
+.board .sc{font:400 20px "Jua",sans-serif;text-align:right;white-space:nowrap}
+.board .empty{color:var(--muted);text-align:center;padding:16px 0;margin:0}
 @media(max-width:420px){.pad{grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,46px)}.help{display:none}}
 </style>
 </head>
@@ -60,6 +79,11 @@ button:focus-visible{outline:3px solid #ffe08a;outline-offset:3px}
     <div class="overlay" id="ov">
       <h2 id="ovTitle">준비됐나요?</h2>
       <p id="ovText">방향키로 뱀을 움직여 사과를 먹으세요.<br>머리가 몸에 닿으면 끝나요.</p>
+      <form class="save" id="saveForm" hidden>
+        <input id="nameIn" maxlength="12" placeholder="닉네임 (12자까지)" autocomplete="nickname" aria-label="닉네임">
+        <button type="submit" id="saveBtn">순위 등록</button>
+      </form>
+      <p class="msg" id="saveMsg"></p>
       <button id="startBtn">시작하기</button>
     </div>
   </div>
@@ -79,6 +103,28 @@ button:focus-visible{outline:3px solid #ffe08a;outline-offset:3px}
 </div>
 <p class="legend">벽은 반대편으로 이어져 있어요. 5초마다 조금씩 빨라집니다.</p>
 
+<section class="board" aria-labelledby="boardTitle">
+  <div class="board-head">
+    <h2 id="boardTitle">순위표 TOP 10</h2>
+    <button class="alt" id="refreshBtn">새로고침</button>
+  </div>
+  <ol id="boardList"><li><p class="empty">불러오는 중…</p></li></ol>
+  <p class="msg" id="myRank" style="text-align:center;margin:10px 0 0"></p>
+</section>
+
+<script>
+/* ===== Firebase 설정 =====
+   Firebase 콘솔에서 복사한 firebaseConfig 객체로 아래를 통째로 바꾸세요.
+   (apiKey와 projectId만 쓰입니다) */
+const firebaseConfig = {
+  apiKey: "AIzaSyAn643XSVLkEW9LntnVgd8K48zWVjMdb0o",
+  authDomain: "snake-game-cc045.firebaseapp.com",
+  projectId: "snake-game-cc045",
+  storageBucket: "snake-game-cc045.firebasestorage.app",
+  messagingSenderId: "797051315418",
+  appId: "1:797051315418:web:a3a242a5a6143200b4b1e3"
+};
+</script>
 <script>
 {
 const N = 20;                       // 격자 칸 수
@@ -88,6 +134,7 @@ const SPEEDUP_EVERY = 5000, SPEEDUP_MS = 8;
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const $ = id => document.getElementById(id);
 const ov = $('ov'), ovTitle = $('ovTitle'), ovText = $('ovText'), startBtn = $('startBtn'), pauseBtn = $('pauseBtn');
+const saveForm = $('saveForm'), nameIn = $('nameIn'), saveBtn = $('saveBtn'), saveMsg = $('saveMsg');
 const DIRS = {up:[0,-1], down:[0,1], left:[-1,0], right:[1,0]};
 
 let snake, dir, queue, food, score, stepMs, running = false, paused = false, over = false;
@@ -157,12 +204,18 @@ function gameOver() {
   ovTitle.textContent = '게임 오버';
   ovText.innerHTML = '점수 <b>' + score + '</b> · 길이 ' + snake.length;
   startBtn.textContent = '다시 하기';
-  ov.hidden = false; startBtn.focus();
+  saveMsg.textContent = '';
+  const canSave = DB && score > 0;
+  saveForm.hidden = !canSave; saveBtn.disabled = false;
+  if (!DB && score > 0) saveMsg.textContent = '순위 저장은 Firebase 설정 후에 할 수 있어요.';
+  ov.hidden = false;
+  (canSave ? nameIn : startBtn).focus();
   draw();
 }
 
 function start() {
   reset(); running = true; ov.hidden = true;
+  saveForm.hidden = true; saveMsg.textContent = '';
   lastTime = lastStep = performance.now();
   pauseBtn.textContent = '일시정지';
 }
@@ -172,6 +225,7 @@ function togglePause() {
   paused = !paused;
   pauseBtn.textContent = paused ? '계속하기' : '일시정지';
   if (paused) {
+    saveForm.hidden = true; saveMsg.textContent = '';
     ovTitle.textContent = '잠시 멈춤'; ovText.textContent = '스페이스나 버튼을 눌러 계속하세요.';
     startBtn.textContent = '계속하기'; ov.hidden = false;
   } else { ov.hidden = true; lastTime = lastStep = performance.now(); }
@@ -246,6 +300,7 @@ function draw() {
 /* ---------- 입력 ---------- */
 const KEYMAP = {ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'left',d:'right',W:'up',S:'down',A:'left',D:'right'};
 addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return; // 닉네임 입력 중에는 게임 키 무시
   if (KEYMAP[e.key]) { e.preventDefault(); turn(KEYMAP[e.key]); }
   else if (e.key === ' ') { e.preventDefault(); if (running) togglePause(); else start(); }
   else if (e.key === 'Enter' && !running) { e.preventDefault(); start(); }
@@ -263,7 +318,92 @@ cv.addEventListener('pointerup', e => {
   turn(Math.abs(ddx) > Math.abs(ddy) ? (ddx > 0 ? 'right' : 'left') : (ddy > 0 ? 'down' : 'up'));
 });
 
+/* ---------- 순위표 (Firestore REST API) ---------- */
+const cfg = (typeof firebaseConfig !== 'undefined' && firebaseConfig) || {};
+const DB = cfg.apiKey && cfg.projectId
+  ? `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/(default)/documents` : null;
+const boardList = $('boardList'), myRank = $('myRank');
+let myId = null;
+try { nameIn.value = localStorage.getItem('snake-name') || ''; } catch (e) {}
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function api(path, body) {
+  const r = await fetch(`${DB}${path}?key=${encodeURIComponent(cfg.apiKey)}`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+  });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+async function loadBoard() {
+  if (!DB) {
+    boardList.innerHTML = '<li><p class="empty">Firebase 설정을 넣으면 모두의 순위가 여기에 표시돼요.</p></li>';
+    return;
+  }
+  try {
+    const rows = await api(':runQuery', {structuredQuery: {
+      from: [{collectionId: 'scores'}],
+      orderBy: [{field: {fieldPath: 'score'}, direction: 'DESCENDING'}],
+      limit: 10
+    }});
+    const docs = rows.filter(r => r.document).map(r => {
+      const f = r.document.fields;
+      return {id: r.document.name.split('/').pop(), name: f.name.stringValue,
+        score: +f.score.integerValue, len: +(f.length?.integerValue || 0),
+        date: f.createdAt?.timestampValue ? new Date(f.createdAt.timestampValue) : null};
+    });
+    boardList.innerHTML = docs.length ? docs.map((d, i) =>
+      `<li class="${d.id === myId ? 'me' : ''}"><span class="rk">${i + 1}</span>` +
+      `<span class="nm">${esc(d.name)}<small>${d.date ? (d.date.getMonth() + 1) + '/' + d.date.getDate() : ''}</small></span>` +
+      `<span class="sc">${d.score}</span></li>`).join('')
+      : '<li><p class="empty">아직 기록이 없어요. 첫 번째 주인공이 되어 보세요!</p></li>';
+  } catch (e) {
+    boardList.innerHTML = '<li><p class="empty">순위를 불러오지 못했어요. 잠시 후 새로고침해 주세요.</p></li>';
+  }
+}
+
+async function rankOf(s) {
+  const res = await api(':runAggregationQuery', {structuredAggregationQuery: {
+    structuredQuery: {from: [{collectionId: 'scores'}],
+      where: {fieldFilter: {field: {fieldPath: 'score'}, op: 'GREATER_THAN', value: {integerValue: String(s)}}}},
+    aggregations: [{alias: 'c', count: {}}]
+  }});
+  return +res[0].result.aggregateFields.c.integerValue + 1;
+}
+
+saveForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = nameIn.value.trim().slice(0, 12);
+  if (!name) { saveMsg.textContent = '닉네임을 입력해 주세요.'; nameIn.focus(); return; }
+  saveBtn.disabled = true; saveMsg.textContent = '저장 중…';
+  try {
+    localStorage.setItem('snake-name', name);
+  } catch (err) {}
+  try {
+    const doc = await api('/scores', {fields: {
+      name: {stringValue: name},
+      score: {integerValue: String(score)},
+      length: {integerValue: String(snake.length)},
+      createdAt: {timestampValue: new Date().toISOString()}
+    }}).catch(() => null);
+    if (!doc) throw new Error('save');
+    myId = doc.name.split('/').pop();
+    saveForm.hidden = true;
+    const rank = await rankOf(score).catch(() => null);
+    saveMsg.textContent = rank ? `등록 완료! 전체 ${rank}위예요.` : '등록 완료!';
+    myRank.textContent = rank ? `${name} 님의 이번 기록: ${score}점 · ${rank}위` : '';
+    loadBoard();
+    startBtn.focus();
+  } catch (err) {
+    saveBtn.disabled = false;
+    saveMsg.textContent = '저장하지 못했어요. 다시 시도해 주세요.';
+  }
+});
+$('refreshBtn').addEventListener('click', loadBoard);
+
 reset();
+loadBoard();
 requestAnimationFrame(loop);
 }
 </script>
