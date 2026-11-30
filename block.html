@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>벽돌 굴리기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 차분한 퍼즐, 한 수 한 수 생각하는 즐거움
+   IDEA: 하늘에 떠 있는 돌판 위에서 두 칸짜리 벽돌을 굴리는 미니어처 디오라마
+   PICTURE: 3D 무대 자체 (석판 타일, 산호색 벽돌, 빨간 테두리 구멍)
+   COLOUR and TYPE: 민트빛 하늘, 따뜻한 돌색 타일, 산호 벽돌 / Jua + Gowun Dodum
+   LAYOUT: 상단 레벨·이동 수, 가운데 큰 무대, 아래 방향 패드와 버튼 */
+:root{color-scheme:light dark;--bg:light-dark(#e6f4ef,#10201c);--ink:light-dark(#17302a,#e4f3ee);--card:light-dark(#fff,#1a2e29);--muted:light-dark(#5b7770,#9dbab2);--coral:#ef5b45;--coral-dk:#b23a28;--deep:#21453c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Gowun Dodum",system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column;align-items:center;padding:clamp(14px,3vw,32px) 12px 32px}
+h1{font:400 clamp(32px,6vw,44px)/1.05 "Jua",sans-serif;margin:0 0 4px}
+.sub{margin:0 0 14px;color:var(--muted);text-align:center}
+.wrap{width:min(760px,100%)}
+.hud{display:flex;gap:8px;margin-bottom:10px;font-family:"Jua",sans-serif}
+.hud div{background:var(--card);border-radius:14px;padding:6px 12px;flex:1;text-align:center;line-height:1.2;box-shadow:0 4px 14px -10px rgba(0,0,0,.4)}
+.hud small{display:block;font:13px "Gowun Dodum",sans-serif;color:var(--muted)}
+.hud b{font-size:22px;font-weight:400;white-space:nowrap}
+.stage{position:relative;border-radius:22px;overflow:hidden;background:linear-gradient(#bfe7dc,#8fd0c0);box-shadow:0 18px 40px -22px rgba(0,40,30,.6);aspect-ratio:4/3;max-height:68vh;width:100%}
+.stage canvas{display:block;width:100%;height:100%;touch-action:none}
+.tip{position:absolute;left:12px;top:12px;right:12px;display:flex;justify-content:center;pointer-events:none}
+.tip span{background:rgba(255,255,255,.88);color:#17302a;border-radius:999px;padding:6px 14px;font-size:15px;text-align:center}
+.tip span:empty{display:none}
+.overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(16,40,34,.66);color:#fff;text-align:center;padding:16px}
+.overlay[hidden]{display:none}
+.overlay h2{font:400 clamp(30px,6vw,44px)/1.05 "Jua",sans-serif;margin:0}
+.overlay p{margin:0;max-width:30em}
+.stars{font-size:34px;letter-spacing:6px;color:#ffd35a}
+.stars i{font-style:normal;color:rgba(255,255,255,.3)}
+button{font:400 17px "Jua",sans-serif;border:0;cursor:pointer;border-radius:999px;min-height:44px;padding:0 20px;background:var(--coral);color:#fff;box-shadow:0 4px 0 var(--coral-dk)}
+button:active{transform:translateY(2px);box-shadow:0 2px 0 var(--coral-dk)}
+button:focus-visible{outline:3px solid #ffd35a;outline-offset:3px}
+button.alt{background:var(--deep);box-shadow:0 4px 0 #0f2520}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.controls{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:16px;flex-wrap:wrap}
+.pad{display:grid;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(3,54px);gap:3px}
+.pad button{padding:0;border-radius:14px;font-size:20px;background:var(--deep);box-shadow:0 4px 0 #0f2520;min-height:0}
+.pad .up{grid-area:1/2}.pad .left{grid-area:2/1}.pad .right{grid-area:2/3}.pad .down{grid-area:3/2}
+.pad button.hint{background:#ffd35a;color:#17302a;box-shadow:0 4px 0 #c59a1c;animation:pulse .8s ease-in-out infinite alternate}
+@keyframes pulse{to{transform:scale(1.1)}}
+@media(prefers-reduced-motion:reduce){.pad button.hint{animation:none}}
+.side{display:flex;flex-direction:column;gap:10px;align-items:flex-end;flex:1}
+.keys{font-size:14px;color:var(--muted);text-align:right;line-height:1.5}
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:20px}
+.legend div{display:flex;gap:10px;align-items:center;background:var(--card);border-radius:14px;padding:10px 12px;font-size:14px;line-height:1.35}
+.sw{flex:none;width:26px;height:26px;border-radius:6px}
+.levels{margin-top:20px;background:var(--card);border-radius:20px;padding:16px}
+.levels h2{font:400 22px "Jua",sans-serif;margin:0 0 10px}
+.lv{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.lv button{border-radius:14px;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;padding:4px;font-size:20px}
+.lv button small{font:12px "Gowun Dodum",sans-serif;opacity:.9}
+.lv button.cur{outline:3px solid #ffd35a;outline-offset:2px}
+@media(max-width:520px){.pad{grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px)}.keys{display:none}.side{align-items:stretch}}
+</style>
+</head>
+<body>
+<h1>벽돌 굴리기</h1>
+<p class="sub">두 칸짜리 벽돌을 굴려서, 똑바로 세운 채로 빨간 구멍에 넣으세요.</p>
+
+<div class="wrap">
+  <div class="hud">
+    <div><small>레벨</small><b id="hLevel">1</b></div>
+    <div><small>이름</small><b id="hName">첫걸음</b></div>
+    <div><small>이동</small><b id="hMoves">0</b></div>
+    <div><small>최소 이동</small><b id="hMin">4</b></div>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="tip"><span id="tip"></span></div>
+    <div class="overlay" id="ov">
+      <h2 id="ovTitle">벽돌 굴리기</h2>
+      <div class="stars" id="ovStars" hidden></div>
+      <p id="ovText">방향키로 벽돌을 굴려요. 벽돌이 서 있어야만 구멍에 들어가요.<br>막히면 힌트를 눌러 보세요.</p>
+      <div class="row">
+        <button id="ovMain">시작하기</button>
+        <button class="alt" id="ovRetry" hidden>다시 하기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="pad" aria-label="방향 버튼">
+      <button class="up" data-d="up" aria-label="위">▲</button>
+      <button class="left" data-d="left" aria-label="왼쪽">◀</button>
+      <button class="right" data-d="right" aria-label="오른쪽">▶</button>
+      <button class="down" data-d="down" aria-label="아래">▼</button>
+    </div>
+    <div class="side">
+      <div class="row" style="justify-content:flex-end">
+        <button class="alt" id="hintBtn">힌트</button>
+        <button class="alt" id="undoBtn">한 수 취소</button>
+        <button id="restartBtn">처음부터</button>
+      </div>
+      <div class="keys">방향키·WASD 이동 · Z 한 수 취소<br>R 처음부터 · H 힌트 · 화면을 밀어도 돼요</div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div><span class="sw" style="background:#d9cdb4"></span>돌 타일: 자유롭게 지나가요</div>
+    <div><span class="sw" style="background:#1b1b1b;box-shadow:inset 0 0 0 4px #e0402c"></span>목표 구멍: 세워서 넣으면 통과</div>
+    <div><span class="sw" style="background:#f39a3d"></span>약한 타일: 세우면 깨져요</div>
+    <div><span class="sw" style="background:radial-gradient(circle,#d9cdb4 28%,#5c6bd6 30% 50%,#d9cdb4 52%)"></span>스위치: 밟으면 다리가 생기거나 사라져요</div>
+    <div><span class="sw" style="background:#7fb7e8"></span>다리: 스위치로 켜고 꺼요</div>
+  </div>
+
+  <section class="levels">
+    <h2>레벨 선택</h2>
+    <div class="lv" id="lvList"></div>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+/* ================= 게임 규칙 ================= */
+// 상태: {x,z,o}  o: 'S' 서있음, 'X' x방향 누움(x,x+1), 'Z' z방향 누움(z,z+1)
+const DIRS = {left:[-1,0], right:[1,0], up:[0,-1], down:[0,1]};
+function move(st, d) {
+  const {x, z, o} = st;
+  if (o === 'S') return d==='left'?{x:x-2,z,o:'X'}:d==='right'?{x:x+1,z,o:'X'}:d==='up'?{x,z:z-2,o:'Z'}:{x,z:z+1,o:'Z'};
+  if (o === 'X') return d==='left'?{x:x-1,z,o:'S'}:d==='right'?{x:x+2,z,o:'S'}:d==='up'?{x,z:z-1,o:'X'}:{x,z:z+1,o:'X'};
+  return d==='left'?{x:x-1,z,o:'Z'}:d==='right'?{x:x+1,z,o:'Z'}:d==='up'?{x,z:z-1,o:'S'}:{x,z:z+2,o:'S'};
+}
+const cells = s => s.o==='S'?[[s.x,s.z]]:s.o==='X'?[[s.x,s.z],[s.x+1,s.z]]:[[s.x,s.z],[s.x,s.z+1]];
+function parse(rows) {
+  const g = rows.map(r => r.split('')); let start, goal;
+  g.forEach((r,z)=>r.forEach((c,x)=>{ if(c==='S'){start={x,z,o:'S'}} if(c==='G')goal={x,z}; }));
+  return {g, start, goal, W: Math.max(...rows.map(r=>r.length)), H: rows.length};
+}
+function tileAt(L, x, z, bridge) {
+  const c = (L.g[z]||[])[x];
+  if (!c || c==='.') return null;
+  if (c==='b') return bridge ? 'b' : null;
+  if (c==='B') return bridge ? null : 'B';
+  return c;
+}
+// 결과: {state, bridge, result:'ok'|'fall'|'win'}
+function step(L, st, bridge, d) {
+  const n = move(st, d); const cs = cells(n);
+  for (const [x,z] of cs) if (!tileAt(L,x,z,bridge)) return {state:n, bridge, result:'fall'};
+  if (n.o==='S' && tileAt(L,n.x,n.z,bridge)==='F') return {state:n, bridge, result:'fall'};
+  let b = bridge;
+  for (const [x,z] of cs) if (tileAt(L,x,z,b)==='O') { b = !b; break; }
+  for (const [x,z] of cs) if (!tileAt(L,x,z,b)) return {state:n, bridge:b, result:'fall'}; // 발밑 다리가 사라진 경우
+  if (n.o==='S' && n.x===L.goal.x && n.z===L.goal.z) return {state:n, bridge:b, result:'win'};
+  return {state:n, bridge:b, result:'ok'};
+}
+function solve(L, st = L.start, bridge = false) {
+  const key = (s,b)=>s.x+','+s.z+','+s.o+','+(b?1:0);
+  const seen = new Map([[key(st,bridge), null]]); const q = [[st,bridge]];
+  while (q.length) {
+    const [s,b] = q.shift();
+    for (const d of ['up','down','left','right']) {
+      const r = step(L,s,b,d); if (r.result==='fall') continue;
+      const k = key(r.state,r.bridge); if (seen.has(k)) continue;
+      seen.set(k, [key(s,b), d]);
+      if (r.result==='win') { const path=[]; let c=k; while (seen.get(c)) { path.unshift(seen.get(c)[1]); c=seen.get(c)[0]; } return path; }
+      q.push([r.state,r.bridge]);
+    }
+  }
+  return null;
+}
+
+const LEVELS = [
+ {name:"첫걸음", map:[
+  '#######',
+  '#S#####',
+  '#######',
+  '#######',
+  '####G##',
+  '#######']},
+ {name:"오른쪽으로", map:[
+  '###.......',
+  '#S####....',
+  '#########.',
+  '.#########',
+  '.....##G##',
+  '......###.']},
+ {name:"좁은 길", map:[
+  '###.......',
+  '#S####....',
+  '######....',
+  '...####...',
+  '....######',
+  '......#G##',
+  '......####']},
+ {name:"좁은 다리", map:[
+  '##########',
+  '#S##...###',
+  '###....#G#',
+  '###....###',
+  '###.......',
+  '#########.',
+  '.########.']},
+ {name:"스위치", map:[
+  '####..####......',
+  '#S#Obb####......',
+  '####..####......',
+  '.......###bb####',
+  '.......###..##G#',
+  '............####']},
+ {name:"주황 타일", map:[
+  '...FFFFFFF...',
+  '...FFFFFFF...',
+  '####...###...',
+  '###.....##...',
+  '###.....##...',
+  '#S#..FFFFFFF.',
+  '###..FFFFFFF.',
+  '.....##.#G#..',
+  '.....##.###..']},
+ {name:"정밀 조작", map:[
+  '.....#####......',
+  '..O..##.##......',
+  '#######.#####...',
+  '#S##.....##.##..',
+  '###......#####..',
+  '###.......FFF##.',
+  '..bb.......FF##.',
+  '..##........#G#.',
+  '..##........###.']},
+ {name:"갈림길", map:[
+  '..######.....',
+  '..##..##.....',
+  '..##..######.',
+  '####......##.',
+  '#S##......##.',
+  '####...#####.',
+  '....FFF##....',
+  '....F#G##....',
+  '....FFF......']}
+];
+
+/* ================= 상태 ================= */
+const $ = id => document.getElementById(id);
+let li = 0, L, st, bridge, moves, history, busy = false, playing = false, hintDir = null, hintsUsed = 0;
+let progress = {unlocked: 1, stars: {}};
+try { progress = Object.assign(progress, JSON.parse(localStorage.getItem('block-progress')) || {}); } catch (e) {}
+const saveProgress = () => { try { localStorage.setItem('block-progress', JSON.stringify(progress)); } catch (e) {} };
+const minMoves = LEVELS.map(l => solve(parse(l.map)).length);
+
+/* ================= 3D 장면 ================= */
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 4 / 3, 0.1, 200);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x6f9a8e, 0.5));
+const sun = new THREE.DirectionalLight(0xffffff, 0.55);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+scene.add(sun, sun.target);
+
+const world = new THREE.Group(); scene.add(world);
+const M = c => new THREE.MeshStandardMaterial({color: c, roughness: .85});
+const mats = {'#': M(0xd9cdb4), S: M(0xd9cdb4), F: M(0xf39a3d), O: M(0xd9cdb4), b: M(0x7fb7e8), B: M(0x7fb7e8), side: M(0xa8987a)};
+const tileGeo = new THREE.BoxGeometry(0.96, 0.24, 0.96);
+const blockMat = [M(0xef5b45), M(0xef5b45), M(0xf47a66), M(0xd64a35), M(0xef5b45), M(0xef5b45)];
+const block = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), blockMat);
+block.castShadow = true;
+// 두 정사각형의 경계선
+const seam = new THREE.Mesh(new THREE.BoxGeometry(1.01, 0.03, 1.01), M(0xb23a28));
+block.add(seam);
+scene.add(block);
+
+let tiles = {}; // "x,z" -> mesh
+function buildLevel() {
+  world.clear(); tiles = {};
+  L.g.forEach((r, z) => r.forEach((c, x) => {
+    if (c === '.') return;
+    if (c === 'G') {
+      const hole = new THREE.Group();
+      const rim = M(0xe0402c), sh = 0.14;
+      [[0, -0.43, 0.96, sh], [0, 0.43, 0.96, sh], [-0.43, 0, sh, 0.96], [0.43, 0, sh, 0.96]].forEach(([dx, dz, w, d]) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.24, d), rim); m.position.set(dx, -0.12, dz); m.receiveShadow = true; hole.add(m);
+      });
+      const pit = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.05, 0.75), M(0x141414)); pit.position.y = -0.3; hole.add(pit);
+      hole.position.set(x, 0, z); world.add(hole); tiles[x + ',' + z] = hole; return;
+    }
+    const m = new THREE.Mesh(tileGeo, mats[c]);
+    m.position.set(x, -0.12, z); m.receiveShadow = true; m.userData.c = c;
+    if (c === 'O') {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.06, 10, 28), M(0x5c6bd6));
+      ring.rotation.x = Math.PI / 2; ring.position.y = 0.13; m.add(ring);
+    }
+    world.add(m); tiles[x + ',' + z] = m;
+  }));
+  syncBridges(true);
+  // 카메라: 판 전체가 보이도록
+  const cx = (L.W - 1) / 2, cz = (L.H - 1) / 2, span = Math.max(L.W, L.H * 1.25);
+  camera.position.set(cx + span * 0.12, span * 0.95 + 3, cz + span * 0.78 + 3);
+  camera.lookAt(cx, 0, cz + 0.4);
+  sun.position.set(cx - 6, 14, cz + 6); sun.target.position.set(cx, 0, cz);
+  const s = span; Object.assign(sun.shadow.camera, {left: -s, right: s, top: s, bottom: -s}); sun.shadow.camera.updateProjectionMatrix();
+}
+function syncBridges(instant) {
+  for (const k in tiles) {
+    const m = tiles[k], c = m.userData.c;
+    if (c !== 'b' && c !== 'B') continue;
+    const on = c === 'b' ? bridge : !bridge;
+    m.userData.target = on ? 1 : 0;
+    if (instant) { m.scale.setScalar(on ? 1 : 0.001); m.visible = on; }
+  }
+}
+function pose(s) {
+  block.quaternion.identity();
+  if (s.o === 'S') block.position.set(s.x, 1, s.z);
+  else if (s.o === 'X') { block.position.set(s.x + 0.5, 0.5, s.z); block.rotation.set(0, 0, Math.PI / 2); }
+  else { block.position.set(s.x, 0.5, s.z + 0.5); block.rotation.set(Math.PI / 2, 0, 0); }
+}
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+
+/* ================= 애니메이션 ================= */
+let anim = null;
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+function roll(from, d, done) {
+  const cs = cells(from);
+  const xs = cs.map(c => c[0]), zs = cs.map(c => c[1]);
+  let pivot, axis, sign;
+  if (d === 'right') { pivot = new THREE.Vector3(Math.max(...xs) + .5, 0, 0); axis = new THREE.Vector3(0, 0, 1); sign = -1; }
+  if (d === 'left')  { pivot = new THREE.Vector3(Math.min(...xs) - .5, 0, 0); axis = new THREE.Vector3(0, 0, 1); sign = 1; }
+  if (d === 'down')  { pivot = new THREE.Vector3(0, 0, Math.max(...zs) + .5); axis = new THREE.Vector3(1, 0, 0); sign = 1; }
+  if (d === 'up')    { pivot = new THREE.Vector3(0, 0, Math.min(...zs) - .5); axis = new THREE.Vector3(1, 0, 0); sign = -1; }
+  anim = {t0: performance.now(), dur: 170, P0: block.position.clone(), Q0: block.quaternion.clone(), pivot, axis, sign, done,
+    tick(p) {
+      const q = new THREE.Quaternion().setFromAxisAngle(this.axis, this.sign * Math.PI / 2 * ease(p));
+      const rel = this.P0.clone().sub(this.pivot).applyQuaternion(q);
+      // 축 방향 성분은 원래 위치 유지
+      block.position.copy(this.pivot).add(rel);
+      if (this.axis.x) block.position.x = this.P0.x; else block.position.z = this.P0.z;
+      block.quaternion.copy(q).multiply(this.Q0);
+    }};
+}
+function fall(withTile) {
+  const v = {y: 0}, spin = (Math.random() - .5) * 0.08;
+  anim = {t0: performance.now(), dur: 750, done: () => { tip('앗, 떨어졌어요! 같은 레벨을 다시 시작해요.'); loadLevel(li, true); },
+    tick(p) {
+      v.y += 0.012; block.position.y -= v.y; block.rotation.x += spin; block.rotation.z += spin;
+      if (withTile) withTile.position.y -= v.y * 0.9;
+    }};
+}
+function sink() {
+  const y0 = block.position.y;
+  anim = {t0: performance.now(), dur: 650, done: levelClear,
+    tick(p) { block.position.y = y0 - ease(p) * 2.6; }};
+}
+
+function frame(t) {
+  if (anim) {
+    const p = Math.min(1, (t - anim.t0) / anim.dur);
+    anim.tick(p);
+    if (p >= 1) { const a = anim; anim = null; a.done && a.done(); }
+  }
+  for (const k in tiles) {
+    const m = tiles[k];
+    if (m.userData.target === undefined) continue;
+    const s = m.scale.x + (m.userData.target - m.scale.x) * 0.25;
+    m.scale.setScalar(Math.max(0.001, s)); m.visible = s > 0.02;
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+/* ================= 진행 ================= */
+const tipEl = $('tip');
+let tipTimer;
+function tip(msg, keep) { tipEl.textContent = msg; clearTimeout(tipTimer); if (!keep && msg) tipTimer = setTimeout(() => tipEl.textContent = '', 3200); }
+
+function loadLevel(i, auto) {
+  li = i; L = parse(LEVELS[i].map); st = {...L.start}; bridge = false; moves = 0; history = []; hintsUsed = 0;
+  busy = false; anim = null; clearHint();
+  buildLevel(); pose(st); hud(); renderLevels();
+  playing = true; $('ov').hidden = true;
+  if (i === 0 && !auto) tip('방향키를 눌러 벽돌을 굴려 보세요. 서 있는 상태로 구멍에 들어가면 성공!', true);
+  if (i === 4 && !auto) tip('파란 동그라미 스위치를 밟으면 다리가 생겨요.', true);
+  if (i === 5 && !auto) tip('주황 타일 위에 벽돌을 세우면 깨져서 떨어져요. 눕혀서 지나가세요.', true);
+}
+function hud() {
+  $('hLevel').textContent = (li + 1) + ' / ' + LEVELS.length;
+  $('hName').textContent = LEVELS[li].name;
+  $('hMoves').textContent = moves;
+  $('hMin').textContent = minMoves[li];
+  $('undoBtn').disabled = !history.length;
+}
+
+function go(d) {
+  if (!playing || busy) return;
+  const r = step(L, st, bridge, d);
+  history.push({st, bridge});
+  busy = true; moves++; clearHint();
+  tip('');
+  const from = st; st = r.state;
+  roll(from, d, () => {
+    pose(st);
+    if (r.bridge !== bridge) { bridge = r.bridge; syncBridges(); tip(bridge ? '다리가 나타났어요!' : '다리가 사라졌어요!'); }
+    hud();
+    if (r.result === 'fall') {
+      const tl = st.o === 'S' && L.g[st.z] && L.g[st.z][st.x] === 'F' ? tiles[st.x + ',' + st.z] : null;
+      return fall(tl);
+    }
+    if (r.result === 'win') return sink();
+    busy = false;
+  });
+}
+function undo() {
+  if (!playing || busy || !history.length) return;
+  const h = history.pop(); st = h.st; bridge = h.bridge; moves++; syncBridges(); pose(st); clearHint(); hud();
+}
+function clearHint() { hintDir = null; document.querySelectorAll('.pad button').forEach(b => b.classList.remove('hint')); }
+function hint() {
+  if (!playing || busy) return;
+  const path = solve(L, st, bridge);
+  if (!path) { tip('이 상태에서는 길이 없어요. 한 수 취소나 처음부터를 눌러 보세요.'); return; }
+  hintDir = path[0]; hintsUsed++;
+  document.querySelector(`.pad button[data-d="${hintDir}"]`).classList.add('hint');
+  const names = {up: '위 ▲', down: '아래 ▼', left: '왼쪽 ◀', right: '오른쪽 ▶'};
+  tip(`힌트: ${names[hintDir]} · 여기서 목표까지 ${path.length}번 남았어요.`);
+}
+
+function levelClear() {
+  playing = false; busy = false;
+  const min = minMoves[li];
+  const stars = moves <= min && !hintsUsed ? 3 : moves <= Math.ceil(min * 1.6) ? 2 : 1;
+  progress.stars[li] = Math.max(progress.stars[li] || 0, stars);
+  progress.unlocked = Math.max(progress.unlocked, Math.min(LEVELS.length, li + 2));
+  saveProgress(); renderLevels();
+  const last = li === LEVELS.length - 1;
+  $('ovTitle').textContent = last ? '모든 레벨 완료!' : '레벨 ' + (li + 1) + ' 통과!';
+  $('ovStars').innerHTML = '★'.repeat(stars) + '<i>' + '★'.repeat(3 - stars) + '</i>';
+  $('ovStars').hidden = false;
+  $('ovText').textContent = `${moves}번 만에 성공 (최소 ${min}번)` + (hintsUsed ? ` · 힌트 ${hintsUsed}번 사용` : '') +
+    (stars < 3 ? ' · 최소 이동으로, 힌트 없이 깨면 별 3개!' : '');
+  $('ovMain').textContent = last ? '처음 레벨로' : '다음 레벨';
+  $('ovRetry').hidden = false;
+  $('ov').hidden = false; tip('');
+  $('ovMain').focus();
+}
+$('ovMain').addEventListener('click', () => {
+  if ($('ovRetry').hidden) return loadLevel(Math.min(progress.unlocked - 1, li));
+  loadLevel(li === LEVELS.length - 1 ? 0 : li + 1);
+});
+$('ovRetry').addEventListener('click', () => loadLevel(li, true));
+
+function renderLevels() {
+  $('lvList').innerHTML = LEVELS.map((l, i) => {
+    const open = i < progress.unlocked, s = progress.stars[i] || 0;
+    return `<button class="${i < progress.unlocked ? (i === li ? 'cur' : '') : 'alt'}" data-i="${i}" ${open ? '' : 'disabled'}>` +
+      `${i + 1}<small>${open ? (s ? '★'.repeat(s) + '☆'.repeat(3 - s) : l.name) : '잠김'}</small></button>`;
+  }).join('');
+}
+$('lvList').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.disabled) loadLevel(+b.dataset.i); });
+
+/* ================= 입력 ================= */
+const KEY = {ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right'};
+addEventListener('keydown', e => {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (KEY[k]) { e.preventDefault(); if (!playing && !$('ov').hidden && $('ovRetry').hidden) return $('ovMain').click(); go(KEY[k]); }
+  else if (k === 'r') { e.preventDefault(); loadLevel(li, true); }
+  else if (k === 'h') { e.preventDefault(); hint(); }
+  else if (k === 'z') { e.preventDefault(); undo(); }
+});
+document.querySelectorAll('.pad button').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); go(b.dataset.d); }));
+$('hintBtn').addEventListener('click', hint);
+$('undoBtn').addEventListener('click', undo);
+$('restartBtn').addEventListener('click', () => loadLevel(li, true));
+let sx = 0, sy = 0;
+renderer.domElement.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; });
+renderer.domElement.addEventListener('pointerup', e => {
+  const dx = e.clientX - sx, dy = e.clientY - sy;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+  go(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+});
+
+/* 시작: 저장된 진행 중 가장 마지막 레벨을 미리 보여줌 */
+li = Math.min(progress.unlocked - 1, LEVELS.length - 1);
+L = parse(LEVELS[li].map); st = {...L.start}; bridge = false; moves = 0; history = [];
+buildLevel(); pose(st); hud(); renderLevels(); resize();
+if (li > 0) { $('ovTitle').textContent = '레벨 ' + (li + 1) + '부터 이어서'; $('ovMain').textContent = '계속하기'; }
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
